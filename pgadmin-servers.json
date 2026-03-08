@@ -1,0 +1,16 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Submarine DB (Seanergy)",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "submarinedb",
+      "Username": "seanergy",
+      "Password": "seanergy",
+      "SSLMode": "prefer",
+      "PassFile": "/tmp/pgpassfile",
+      "SavePassword": true
+    }
+  }
+}

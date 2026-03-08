@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>HISTORIQUE — S621 AMÉTHYSTE</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}">
+    <style>
+        /* ── Page historique ────────────────────────────────── */
+        .history-app {
+            display: grid;
+            grid-template-rows: 56px 1fr;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .history-body {
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        /* ── Stat cards ────────────────────────────────────── */
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .stat-card-label {
+            font-size: 9px;
+            color: var(--text-dim);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .stat-card-value {
+            font-family: var(--font-mono);
+            font-size: 26px;
+            font-weight: bold;
+            color: var(--teal);
+            line-height: 1;
+        }
+
+        .stat-card-unit { font-size: 11px; color: var(--text-sec); }
+
+        /* ── Distributions ─────────────────────────────────── */
+        .dist-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .dist-panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 12px;
+        }
+
+        .dist-title {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--teal);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .dist-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 6px;
+        }
+
+        .dist-key {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            width: 90px;
+            flex-shrink: 0;
+        }
+
+        .dist-bar-track {
+            flex: 1;
+            height: 8px;
+            background: var(--bg-base);
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+        }
+
+        .dist-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            background: var(--teal);
+        }
+
+        .dist-bar-fill.NOMINAL   { background: var(--green); }
+        .dist-bar-fill.WARNING   { background: var(--yellow); }
+        .dist-bar-fill.CRITICAL  { background: var(--red); }
+        .dist-bar-fill.EMERGENCY { background: #ff6b00; }
+        .dist-bar-fill.INFO      { background: var(--blue); }
+
+        .dist-count {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-sec);
+            width: 40px;
+            text-align: right;
+        }
+
+        /* ── Tables ────────────────────────────────────────── */
+        .section-title {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--teal);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+
+        .data-table th {
+            font-family: var(--font-mono);
+            font-size: 9px;
+            color: var(--text-dim);
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            padding: 6px 10px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg-panel);
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        .data-table td {
+            padding: 5px 10px;
+            color: var(--text-sec);
+            border-bottom: 1px solid rgba(13,58,92,0.3);
+            white-space: nowrap;
+        }
+
+        .data-table tr:hover td { background: var(--bg-card2); }
+
+        .data-table td.mono { font-family: var(--font-mono); color: var(--text-pri); }
+
+        /* Badges statuts */
+        .badge {
+            font-family: var(--font-mono);
+            font-size: 9px;
+            padding: 2px 7px;
+            border-radius: 2px;
+            letter-spacing: 1px;
+            font-weight: bold;
+        }
+
+        .badge.NOMINAL   { background: #001a0d; color: var(--green); border: 1px solid var(--green-dim); }
+        .badge.WARNING   { background: #1a1000; color: var(--yellow); border: 1px solid #7a5500; }
+        .badge.CRITICAL  { background: #1a0008; color: var(--red); border: 1px solid var(--red-dim); }
+        .badge.EMERGENCY { background: #330008; color: #ff6b00; border: 1px solid #7a3000; }
+        .badge.INFO      { background: #00102a; color: var(--blue); border: 1px solid var(--blue-dim); }
+        .badge.resolved  { background: #001a0d; color: var(--green); border: 1px solid var(--green-dim); }
+        .badge.open      { background: #1a0008; color: var(--red); border: 1px solid var(--red-dim); }
+
+        /* ── Pagination ─────────────────────────────────────── */
+        .pagination {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            justify-content: center;
+            padding: 8px 0;
+        }
+
+        .page-btn {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            padding: 5px 14px;
+            background: var(--bg-card2);
+            border: 1px solid var(--border);
+            color: var(--text-sec);
+            border-radius: 3px;
+            text-decoration: none;
+            letter-spacing: 1px;
+        }
+
+        .page-btn:hover { border-color: var(--teal); color: var(--teal); }
+        .page-btn.active { background: var(--teal-dim); color: var(--teal); border-color: var(--teal); }
+        .page-btn.disabled { opacity: 0.3; pointer-events: none; }
+
+        .page-info {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--text-dim);
+            letter-spacing: 1px;
+        }
+
+        /* ── Tables containers ───────────────────────────────── */
+        .table-container {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .table-header {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg-panel);
+        }
+
+        .table-scroll {
+            overflow-x: auto;
+            max-height: 380px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+
+<div class="history-app">
+
+    <!-- ── Header ───────────────────────────────────────────── -->
+    <header>
+        <div class="header-left">
+            <span class="logo">◈ SEANERGY</span>
+            <span class="submarine-id" th:text="${history.submarineId}">SNA-S621</span>
+        </div>
+
+        <div class="header-center">
+            <span class="mission-label">Historique de mission</span>
+            <span class="mission-name" th:text="${history.submarineName}">S621 — AMÉTHYSTE</span>
+        </div>
+
+        <div class="header-right">
+            <a href="/" style="font-family:monospace;font-size:11px;color:var(--text-sec);
+               text-decoration:none;padding:4px 10px;border:1px solid var(--border);
+               border-radius:3px;letter-spacing:1px;"
+               onmouseover="this.style.color='var(--teal)'"
+               onmouseout="this.style.color='var(--text-sec)'">◀ LIVE</a>
+            <span class="clock" id="clock">00:00:00</span>
+        </div>
+    </header>
+
+    <!-- ── Corps ─────────────────────────────────────────────── -->
+    <div class="history-body">
+
+        <!-- Stat cards -->
+        <div class="stat-grid">
+            <div class="stat-card">
+                <span class="stat-card-label">Snapshots totaux</span>
+                <span class="stat-card-value"
+                      th:text="${history.totalSnapshots}">0</span>
+                <span class="stat-card-unit">enregistrements</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-card-label">Profondeur moy.</span>
+                <span class="stat-card-value"
+                      th:text="${#numbers.formatDecimal(history.avgDepth,1,1)}">--</span>
+                <span class="stat-card-unit">mètres</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-card-label">Profondeur max.</span>
+                <span class="stat-card-value"
+                      th:text="${#numbers.formatDecimal(history.maxDepth,1,1)}">--</span>
+                <span class="stat-card-unit">mètres</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-card-label">Vitesse moy.</span>
+                <span class="stat-card-value"
+                      th:text="${#numbers.formatDecimal(history.avgSpeed,1,1)}">--</span>
+                <span class="stat-card-unit">nœuds</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-card-label">Batterie min.</span>
+                <span class="stat-card-value"
+                      th:text="${history.minBattery}"
+                      th:style="${history.minBattery < 20 ? 'color:var(--red)' : history.minBattery < 40 ? 'color:var(--yellow)' : 'color:var(--green)'}">--</span>
+                <span class="stat-card-unit">%</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-card-label">Réacteur moy.</span>
+                <span class="stat-card-value"
+                      th:text="${history.avgReactorPower}">--</span>
+                <span class="stat-card-unit">%</span>
+            </div>
+        </div>
+
+        <!-- Distributions -->
+        <div class="dist-grid">
+
+            <!-- Distribution statuts -->
+            <div class="dist-panel">
+                <div class="dist-title">Distribution des statuts (24h)</div>
+                <div th:if="${history.statusDistribution.isEmpty()}"
+                     style="color:var(--text-dim);font-size:11px">Aucune donnée</div>
+                <div th:each="entry : ${history.statusDistribution}" class="dist-row">
+                    <span class="dist-key"
+                          th:text="${entry.key}"
+                          th:style="${entry.key == 'NOMINAL' ? 'color:var(--green)' :
+                                     entry.key == 'WARNING' ? 'color:var(--yellow)' :
+                                     entry.key == 'CRITICAL' ? 'color:var(--red)' : 'color:#ff6b00'}">--</span>
+                    <div class="dist-bar-track">
+                        <div class="dist-bar-fill"
+                             th:classappend="${entry.key}"
+                             th:style="'width:' + ${entry.value * 100 / history.totalSnapshots} + '%'"></div>
+                    </div>
+                    <span class="dist-count" th:text="${entry.value}">0</span>
+                </div>
+            </div>
+
+            <!-- Distribution alertes -->
+            <div class="dist-panel">
+                <div class="dist-title">Alertes par sévérité (24h)</div>
+                <div th:if="${history.alertSeverityCount.isEmpty()}"
+                     style="color:var(--text-dim);font-size:11px">Aucune alerte</div>
+                <div th:each="entry : ${history.alertSeverityCount}" class="dist-row">
+                    <span class="dist-key"
+                          th:text="${entry.key}"
+                          th:style="${entry.key == 'CRITICAL' ? 'color:var(--red)' :
+                                     entry.key == 'WARNING'  ? 'color:var(--yellow)' : 'color:var(--blue)'}">--</span>
+                    <div class="dist-bar-track">
+                        <div class="dist-bar-fill"
+                             th:classappend="${entry.key}"
+                             th:style="'width:' + ${entry.value * 100 /
+                                        (history.alertSeverityCount.values().stream().reduce(0L, (a, b) -> a + b))} + '%'"></div>
+                    </div>
+                    <span class="dist-count" th:text="${entry.value}">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tableau télémétrie -->
+        <div class="table-container">
+            <div class="table-header">
+                <span class="section-title">
+                    Télémétrie —
+                    <span th:text="${history.totalElements}">0</span> snapshots
+                </span>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Horodatage</th>
+                            <th>Statut</th>
+                            <th>Profondeur</th>
+                            <th>Vitesse</th>
+                            <th>Cap</th>
+                            <th>Réacteur</th>
+                            <th>O₂</th>
+                            <th>CO₂</th>
+                            <th>Batterie</th>
+                            <th>Comm.</th>
+                            <th>Mode nav.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="row : ${history.recentSnapshots}">
+                            <td class="mono" th:text="${row.id}">--</td>
+                            <td class="mono" th:text="${row.recordedAt}">--</td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${row.globalStatus}"
+                                      th:text="${row.globalStatus}">--</span>
+                            </td>
+                            <td class="mono"
+                                th:text="${#numbers.formatDecimal(row.depth,1,1)} + ' m'">--</td>
+                            <td class="mono"
+                                th:text="${#numbers.formatDecimal(row.speed,1,1)} + ' kts'">--</td>
+                            <td class="mono"
+                                th:text="${#numbers.formatDecimal(row.heading,1,0)} + '°'">--</td>
+                            <td class="mono"
+                                th:text="${row.reactorPower} + ' %'"
+                                th:style="${row.reactorPower > 90 ? 'color:var(--red)' :
+                                           row.reactorPower > 75 ? 'color:var(--yellow)' : 'color:var(--text-pri)'}">--</td>
+                            <td class="mono"
+                                th:text="${#numbers.formatDecimal(row.oxygenLevel,1,2)} + ' %'"
+                                th:style="${row.oxygenLevel < 19.5 ? 'color:var(--red)' : 'color:var(--green)'}">--</td>
+                            <td class="mono"
+                                th:text="${#numbers.formatDecimal(row.co2Level,1,3)} + ' %'"
+                                th:style="${row.co2Level > 0.75 ? 'color:var(--red)' :
+                                           row.co2Level > 0.6 ? 'color:var(--yellow)' : 'color:var(--text-pri)'}">--</td>
+                            <td class="mono"
+                                th:text="${row.batteryLevel} + ' %'"
+                                th:style="${row.batteryLevel < 20 ? 'color:var(--red)' :
+                                           row.batteryLevel < 40 ? 'color:var(--yellow)' : 'color:var(--green)'}">--</td>
+                            <td>
+                                <span th:text="${row.commStatus}"
+                                      th:style="${row.commStatus == 'CONNECTED' ? 'color:var(--green)' :
+                                                 row.commStatus == 'SILENT'    ? 'color:var(--yellow)' : 'color:var(--red)'}">--</span>
+                            </td>
+                            <td th:text="${row.navigationMode}">--</td>
+                        </tr>
+                        <tr th:if="${history.recentSnapshots.isEmpty()}">
+                            <td colspan="12" style="text-align:center;color:var(--text-dim);padding:20px">
+                                Aucun snapshot enregistré pour le moment.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div class="pagination">
+                <a th:href="@{/history(page=${history.currentPage - 1}, size=20)}"
+                   th:classappend="${history.currentPage == 0 ? ' disabled' : ''}"
+                   class="page-btn">◀ Précédent</a>
+
+                <span class="page-info"
+                      th:text="'Page ' + (${history.currentPage + 1}) + ' / ' + ${history.totalPages}">
+                    Page 1 / 1
+                </span>
+
+                <a th:href="@{/history(page=${history.currentPage + 1}, size=20)}"
+                   th:classappend="${history.currentPage + 1 >= history.totalPages ? ' disabled' : ''}"
+                   class="page-btn">Suivant ▶</a>
+            </div>
+        </div>
+
+        <!-- Tableau alertes -->
+        <div class="table-container">
+            <div class="table-header">
+                <span class="section-title">Alertes récentes (20 dernières)</span>
+            </div>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Déclenchée</th>
+                            <th>Résolue</th>
+                            <th>Code</th>
+                            <th>Sévérité</th>
+                            <th>Système</th>
+                            <th>Message</th>
+                            <th>État</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="a : ${history.recentAlerts}">
+                            <td class="mono" th:text="${a.id}">--</td>
+                            <td class="mono" th:text="${a.triggeredAt}">--</td>
+                            <td class="mono"
+                                th:text="${a.resolvedAt != null ? a.resolvedAt : '—'}"
+                                style="color:var(--text-dim)">--</td>
+                            <td class="mono" th:text="${a.code}">--</td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${a.severity}"
+                                      th:text="${a.severity}">--</span>
+                            </td>
+                            <td th:text="${a.systemName}">--</td>
+                            <td th:text="${a.message}"
+                                style="white-space:normal;min-width:200px">--</td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${a.resolved ? 'resolved' : 'open'}"
+                                      th:text="${a.resolved ? 'RÉSOLUE' : 'OUVERTE'}">--</span>
+                            </td>
+                        </tr>
+                        <tr th:if="${history.recentAlerts.isEmpty()}">
+                            <td colspan="8" style="text-align:center;color:var(--text-dim);padding:20px">
+                                Aucune alerte enregistrée.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div><!-- /history-body -->
+</div><!-- /history-app -->
+
+<script>
+    function updateClock() {
+        const el = document.getElementById('clock');
+        if (el) el.textContent = new Date().toTimeString().slice(0, 8);
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+</script>
+
+</body>
+</html>

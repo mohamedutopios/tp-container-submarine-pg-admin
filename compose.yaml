@@ -1,0 +1,134 @@
+# =============================================================================
+# compose.yaml — Podman Compose
+# Stack : submarine-dashboard (Spring Boot) + PostgreSQL 16 + pgAdmin 4
+#
+# Lancement :
+#   podman-compose up --build
+#   podman-compose down -v          # supprime aussi les volumes
+#
+# URLs :
+#   http://localhost:8080           Dashboard temps réel
+#   http://localhost:8080/history   Historique
+#   http://localhost:5050           pgAdmin  (admin@seanergy.fr / seanergy)
+# =============================================================================
+
+name: submarine-monitoring
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL 16
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: docker.io/library/postgres:16-alpine
+    container_name: submarine-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB:       submarinedb
+      POSTGRES_USER:     seanergy
+      POSTGRES_PASSWORD: seanergy
+      PGDATA:            /var/lib/postgresql/data/pgdata
+
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+    ports:
+      - "5432:5432"          # exposé localement pour psql / DBeaver
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seanergy -d submarinedb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    networks:
+      - submarine-net
+
+  # ---------------------------------------------------------------------------
+  # Submarine Dashboard — Spring Boot
+  # ---------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Containerfile
+    container_name: submarine-app
+    restart: unless-stopped
+
+    depends_on:
+      postgres:
+        condition: service_healthy    # attend que Postgres réponde
+
+    environment:
+      # DataSource — écrase application.properties
+      SPRING_DATASOURCE_URL:      jdbc:postgresql://postgres:5432/submarinedb
+      SPRING_DATASOURCE_USERNAME: seanergy
+      SPRING_DATASOURCE_PASSWORD: seanergy
+
+      # JPA
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_JPA_SHOW_SQL:           "false"
+
+      # Flyway
+      SPRING_FLYWAY_ENABLED: "true"
+
+      # JVM
+      JAVA_OPTS: "-Xms128m -Xmx256m -XX:+UseContainerSupport"
+
+    ports:
+      - "8080:8080"
+
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:8080/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+    networks:
+      - submarine-net
+
+  # ---------------------------------------------------------------------------
+  # pgAdmin 4 — interface web d'administration PostgreSQL
+  # ---------------------------------------------------------------------------
+  pgadmin:
+    image: docker.io/dpage/pgadmin4:latest
+    container_name: submarine-pgadmin
+    restart: unless-stopped
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    environment:
+      PGADMIN_DEFAULT_EMAIL:    admin@seanergy.fr
+      PGADMIN_DEFAULT_PASSWORD: seanergy
+      PGADMIN_CONFIG_SERVER_MODE: "False"          # mode desktop (pas de login multi-user)
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+      - ./pgadmin-servers.json:/pgadmin4/servers.json:ro   # pré-configure le serveur PG
+
+    ports:
+      - "5050:80"
+
+    networks:
+      - submarine-net
+
+# -----------------------------------------------------------------------------
+# Volumes nommés — persistance des données PostgreSQL entre redémarrages
+# -----------------------------------------------------------------------------
+volumes:
+  postgres-data:
+    driver: local
+  pgadmin-data:
+    driver: local
+
+# -----------------------------------------------------------------------------
+# Réseau interne isolé
+# -----------------------------------------------------------------------------
+networks:
+  submarine-net:
+    driver: bridge
